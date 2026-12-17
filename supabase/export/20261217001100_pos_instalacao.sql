@@ -1,0 +1,31 @@
+-- 0011: pós-instalação (o que NÃO é esquema e precisa existir no projeto novo)
+-- Rode depois de publicar as edge functions. Nada aqui contém segredo.
+
+-- 1) Agendamentos (pg_cron), segredo interno do cron, realtime e biblioteca de modelos.
+--    A function pública `ensure-auth-trigger` chama isto sozinha no primeiro acesso ao app,
+--    passando a SUPABASE_URL do ambiente. Para rodar à mão (como service_role / SQL editor):
+-- SELECT public.garantir_infra_do_projeto('https://<ref-do-projeto>.supabase.co');
+--    Isso cria no Vault os segredos `project_url` e `internal_cron_secret` e agenda:
+--      notify-due-tasks            '0 * * * *'    SELECT public.notify_due_tasks()
+--      notify-stale-conversations  '*/5 * * * *'  SELECT public.notify_stale_conversations()
+--    mais um job por linha de public.cron_dispatchers (SELECT public.chamar_function('<fn>')).
+
+-- 2) ATENÇÃO: public.cron_dispatchers está VAZIA no banco de origem (este remix).
+--    Sem linhas ali, nenhuma das 10 functions *-dispatcher é agendada. Os horários originais
+--    não existem neste projeto; preencha com os que fizerem sentido, por exemplo:
+-- INSERT INTO public.cron_dispatchers (nome, quando, fn) VALUES
+--   ('automation-dispatcher',        '* * * * *',   'automation-dispatcher'),
+--   ('followup-dispatcher',          '* * * * *',   'followup-dispatcher'),
+--   ('scheduled-message-dispatcher', '* * * * *',   'scheduled-message-dispatcher'),
+--   ('campaign-dispatcher',          '* * * * *',   'campaign-dispatcher'),
+--   ('sequence-dispatcher',          '*/5 * * * *', 'sequence-dispatcher'),
+--   ('notification-dispatcher',      '* * * * *',   'notification-dispatcher'),
+--   ('appointment-dispatcher',       '*/5 * * * *', 'appointment-dispatcher'),
+--   ('nps-dispatcher',               '*/15 * * * *','nps-dispatcher'),
+--   ('voice-campaign-dispatcher',    '* * * * *',   'voice-campaign-dispatcher'),
+--   ('webhook-dispatcher',           '* * * * *',   'webhook-dispatcher');
+--    (os horários acima são SUGESTÕES, não vieram do banco de origem)
+
+-- 3) Endereço público do app (links em e-mails/notificações): segredo `app_url` no Vault.
+--    É gravado pelo primeiro acesso de um admin (function check-user-active) ou pela
+--    variável de ambiente APP_URL.
